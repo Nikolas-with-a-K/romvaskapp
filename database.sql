@@ -1,6 +1,5 @@
-
 -- --------------------------------------------------
--- Sengevask app - Complete database
+-- Classroom Washing App - Database
 -- --------------------------------------------------
 
 CREATE DATABASE IF NOT EXISTS renholdsapp
@@ -9,36 +8,32 @@ CREATE DATABASE IF NOT EXISTS renholdsapp
 
 USE renholdsapp;
 
-
--- --------------------------------------------------
--- Users table
--- Stores employee names
--- --------------------------------------------------
-
+-- Users (leaders and washers)
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     first_name VARCHAR(50) NOT NULL,
     last_name VARCHAR(50) NOT NULL,
+    role ENUM('leader', 'washer') NOT NULL DEFAULT 'washer',
     task VARCHAR(50) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-
--- --------------------------------------------------
--- Beds table
--- Stores registered beds and their washing dates
--- --------------------------------------------------
-
+-- Rooms (classrooms)
 CREATE TABLE IF NOT EXISTS room (
     id INT AUTO_INCREMENT PRIMARY KEY,
-
-    -- Five-digit bed ID, including leading zeros
-    room_id CHAR(4) NOT NULL UNIQUE,
-
-    -- Date and time of the most recent wash
-    -- New beds automatically start with the current date
-    last_washed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    -- Date the bed was registered
+    room_id CHAR(4) NOT NULL UNIQUE,  -- e.g., "1001"
+    last_washed_at DATETIME,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Wash assignments: links a washer to a room
+CREATE TABLE IF NOT EXISTS wash_assignment (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    room_id CHAR(4) NOT NULL,
+    washer_id INT NOT NULL,
+    status ENUM('assigned', 'in_progress', 'completed') NOT NULL DEFAULT 'assigned',
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at DATETIME NULL,
+    FOREIGN KEY (room_id) REFERENCES room(room_id),
+    FOREIGN KEY (washer_id) REFERENCES users(id)
 );

@@ -12,7 +12,7 @@
         <p class="intro">Velg hvilken rolle du bruker i sengevaskappen.</p>
 
         <div class="role-buttons">
-            <button type="button" id="washer-acount">Ansatte i sengevaskeriet</button>
+            <button type="button" id="washer-acount">vasker</button>
             <button type="button" id="leader-acount">Leder</button>
         </div>
 

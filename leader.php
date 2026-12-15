@@ -1,215 +1,321 @@
-
 <?php
 // ==========================================
-// CALCULATE WASHING STATUS
+// RENHOLDSAPP - LEADER PAGE
 // ==========================================
-
-function getWashingStatus($lastWashed, $now)
+ 
+session_start();
+ 
+// Only logged-in leaders may see this page
+if (($_SESSION["role"] ?? "") !== "leader" || empty($_SESSION["user_id"])) {
+    header("Location: index.php");
+    exit;
+}
+ 
+require_once "config.php";
+ 
+function h($value): string
 {
-    // Calculate complete days since last wash
-    $washedDate = new DateTime($lastWashed);
-    $days = (int)$washedDate->diff($now)->format("%a");
-
-    // 15 days or more = RED
-    if ($days >= 15) {
-        return [
-            "days_since_wash" => $days,
-            "status" => "red",
-            "status_text" => "Grundig vask forsinket",
-            "priority" => 1
-        ];
-
-    // 12 to 14 days = YELLOW
-    } elseif ($days >= 12) {
-        return [
-            "days_since_wash" => $days,
-            "status" => "yellow",
-            "status_text" => "Bør vaskes grundig",
-            "priority" => 2
-        ];
-
-    // Less than 12 days = GREEN
-    } else {
-        return [
-            "days_since_wash" => $days,
-            "status" => "green",
-            "status_text" => "Enkel vask",
-            "priority" => 3
-        ];
-    }
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
 }
-
-
+ 
+// One-time message (shown after redirect)
+$flash = $_SESSION["flash"] ?? "";
+unset($_SESSION["flash"]);
+ 
 try {
+ 
     // ==========================================
-    // DATABASE CONNECTION
+    // HANDLE FORMS (add room / assign room)
     // ==========================================
-
-  // Connect using the shared configuration file
-    require_once "config.php";
-
-
-    // ==========================================
-    // GET ALL REGISTERED BEDS
-    // ==========================================
-
-    // Fetch all beds from the database
-    $stmt = $pdo->query("
-        SELECT bed_id, created_at, last_washed_at
-        FROM beds
-    ");
-
-    // Store the beds in an array
-    $beds = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-
-    // ==========================================
-    // CALCULATE WASHING STATUS
-    // ==========================================
-
-    // Get the current date and time once
-    $now = new DateTime();
-
-    // Calculate washing status for every bed
-    foreach ($beds as &$bed) {
-        $bed = array_merge(
-            $bed,
-            getWashingStatus($bed["last_washed_at"], $now)
-        );
+    if ($_SERVER["REQUEST_METHOD"] === "POST") {
+ 
+        // ---------- Add a new room ----------
+        if (isset($_POST["add_room"])) {
+ 
+            $newRoomId = trim($_POST["new_room_id"] ?? "");
+ 
+            if (!preg_match('/^[0-9]{4}$/', $newRoomId)) {
+ 
+                $_SESSION["flash"] = "Rom-ID må bestå av nøyaktig 4 tall.";
+ 
+            } else {
+ 
+                $stmt = $pdo->prepare("INSERT IGNORE INTO room (room_id) VALUES (?)");
+                $stmt->execute([$newRoomId]);
+ 
+                $_SESSION["flash"] = $stmt->rowCount()
+                    ? "Rom $newRoomId er lagt til."
+                    : "Rom $newRoomId finnes allerede.";
+            }
+        }
+ 
+        // ---------- Assign a room to a washer ----------
+        if (isset($_POST["assign"])) {
+ 
+            $roomId = trim($_POST["room_id"] ?? "");
+            $washerId = filter_var($_POST["washer_id"] ?? "", FILTER_VALIDATE_INT);
+ 
+            if ($roomId === "" || !$washerId) {
+ 
+                $_SESSION["flash"] = "Velg både rom og vasker.";
+ 
+            } else {
+ 
+                // Is the room already assigned to someone?
+                $stmt = $pdo->prepare("
+                    SELECT 1
+                    FROM wash_assignment
+                    WHERE room_id = ?
+                      AND status IN ('assigned', 'in_progress')
+                    LIMIT 1
+                ");
+                $stmt->execute([$roomId]);
+ 
+                if ($stmt->fetchColumn()) {
+ 
+                    $_SESSION["flash"] = "Rom $roomId er allerede tildelt.";
+ 
+                } else {
+ 
+                    // Is it a real washer?
+                    $stmt = $pdo->prepare("SELECT 1 FROM users WHERE id = ? AND role = 'washer'");
+                    $stmt->execute([$washerId]);
+ 
+                    if (!$stmt->fetchColumn()) {
+ 
+                        $_SESSION["flash"] = "Fant ikke vaskeren.";
+ 
+                    } else {
+ 
+                        $stmt = $pdo->prepare("
+                            INSERT INTO wash_assignment (room_id, washer_id, status)
+                            VALUES (:room_id, :washer_id, 'assigned')
+                        ");
+                        $stmt->execute([
+                            ":room_id" => $roomId,
+                            ":washer_id" => $washerId
+                        ]);
+ 
+                        $_SESSION["flash"] = "Rom $roomId er tildelt.";
+                    }
+                }
+            }
+        }
+ 
+        // Redirect so a refresh doesn't submit the form again
+        header("Location: leader.php");
+        exit;
     }
-
-    // Remove the reference after the loop
-    unset($bed);
-
-
+ 
     // ==========================================
-    // SORT BEDS BY PRIORITY
+    // FETCH ALL ROOMS (one row per room)
+    // Rooms without an active assignment come first
     // ==========================================
-
-    // Red first, yellow second, green last
-    usort($beds, function ($a, $b) {
-        return $a["priority"] <=> $b["priority"];
-    });
-
+    $stmt = $pdo->query("
+        SELECT
+            r.room_id,
+            r.last_washed_at,
+            (DATE(r.last_washed_at) = CURDATE()) AS washed_today,
+            wa.id AS assignment_id,
+            wa.status AS assignment_status,
+            wa.assigned_at,
+            u.first_name,
+            u.last_name
+        FROM room r
+        LEFT JOIN wash_assignment wa ON r.room_id = wa.room_id
+            AND wa.status IN ('assigned', 'in_progress')
+        LEFT JOIN users u ON wa.washer_id = u.id
+        ORDER BY (wa.id IS NOT NULL), r.room_id
+    ");
+    $rooms = $stmt->fetchAll(PDO::FETCH_ASSOC);
+ 
+    // ==========================================
+    // FETCH ALL WASHERS (for the dropdown)
+    // ==========================================
+    $stmt = $pdo->query("
+        SELECT id, first_name, last_name
+        FROM users
+        WHERE role = 'washer'
+        ORDER BY first_name, last_name
+    ");
+    $washers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+ 
 } catch (PDOException $error) {
-
-    // Show an error if the database connection fails
-    die("Kunne ikke hente senger fra databasen.");
+    die("Kunne ikke hente rom fra databasen.");
 }
+ 
+// Rooms that can still be assigned
+$freeRooms = array_filter($rooms, fn($room) => !$room["assignment_id"]);
+ 
+// Numbers for the summary
+$assignedCount = count($rooms) - count($freeRooms);
+$washedTodayCount = count(array_filter($rooms, fn($room) => $room["washed_today"]));
+ 
+$statusText = [
+    "assigned" => "Tildelt",
+    "in_progress" => "Pågår",
+];
 ?>
-
+ 
 <!DOCTYPE html>
 <html lang="no">
-
+ 
 <head>
     <meta charset="UTF-8">
-
-    <!-- Make the page work on mobile devices -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Sengevask - Leder</title>
-
-    <!-- Connect the CSS file -->
-    <link rel="stylesheet" href="style.css?v=4">
+    <title>ROMVASK - Leder</title>
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
-
+ 
 <body>
-
+ 
 <main class="container">
-
+ 
     <h1>Leder</h1>
-
-    <p>Oversikt over alle registrerte senger.</p>
-
-    <!-- Link back to the homepage -->
+    <p>Innlogget som <strong><?= h($_SESSION["name"] ?? "") ?></strong></p>
+    <p>Oversikt over alle rom og vaskere.</p>
+ 
     <p>
-        <a href="index.php">Tilbake til startsiden</a>
+        <a href="logout.php">Logg ut</a>
     </p>
-
-    <?php if (count($beds) === 0): ?>
-
-        <!-- Message if no beds are registered -->
-        <p>Ingen senger er registrert ennå.</p>
-
+ 
+    <?php if ($flash !== ""): ?>
+        <p role="status" aria-live="polite"><strong><?= h($flash) ?></strong></p>
+    <?php endif; ?>
+ 
+    <!-- ASSIGNMENT FORM -->
+    <div class="assignment-form">
+        <h2>Tildel rom til vasker</h2>
+ 
+        <?php if (count($freeRooms) === 0): ?>
+ 
+            <p>Alle rom er tildelt (eller ingen rom er lagt til ennå).</p>
+ 
+        <?php elseif (count($washers) === 0): ?>
+ 
+            <p>Ingen vaskere er registrert ennå.</p>
+ 
+        <?php else: ?>
+ 
+            <form method="POST" action="">
+                <label for="room_id">Velg rom:</label>
+                <select name="room_id" id="room_id" required>
+                    <?php foreach ($freeRooms as $room): ?>
+                        <option value="<?= h($room["room_id"]) ?>">
+                            Rom <?= h($room["room_id"]) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+ 
+                <label for="washer_id">Velg vasker:</label>
+                <select name="washer_id" id="washer_id" required>
+                    <option value="">-- Velg vasker --</option>
+                    <?php foreach ($washers as $washer): ?>
+                        <option value="<?= (int)$washer["id"] ?>">
+                            <?= h($washer["first_name"] . " " . $washer["last_name"]) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+ 
+                <button type="submit" name="assign">Tildel rom</button>
+            </form>
+ 
+        <?php endif; ?>
+    </div>
+ 
+    <!-- ADD ROOM FORM -->
+    <div class="assignment-form">
+        <h2>Legg til rom</h2>
+        <form method="POST" action="">
+            <label for="new_room_id">Rom-ID (4 tall):</label>
+            <input
+                type="text"
+                id="new_room_id"
+                name="new_room_id"
+                placeholder="F.eks. 1001"
+                minlength="4"
+                maxlength="4"
+                pattern="[0-9]{4}"
+                inputmode="numeric"
+                required
+            >
+            <button type="submit" name="add_room">Legg til rom</button>
+        </form>
+    </div>
+ 
+    <?php if (count($rooms) === 0): ?>
+ 
+        <p>Ingen rom er registrert ennå.</p>
+ 
     <?php else: ?>
-
-        <!-- Show total number of registered beds -->
+ 
         <p>
-            Totalt registrerte senger:
-            <strong><?= count($beds) ?></strong>
+            Totalt registrerte rom: <strong><?= count($rooms) ?></strong><br>
+            Tildelt nå: <strong><?= $assignedCount ?></strong><br>
+            Vasket i dag: <strong><?= $washedTodayCount ?></strong>
         </p>
-
-        <!-- Container for all beds -->
-        <div class="bed-list">
-
-            <?php foreach ($beds as $bed): ?>
-
-                <!-- Each bed gets a color based on its status -->
-                <div
-                    class="bed-item <?= htmlspecialchars($bed["status"]) ?>"
-                    data-bed-toggle
-                >
-
-                    <!-- Short bed information -->
-                    <div class="bed-summary">
-
+ 
+        <div class="room-list">
+ 
+            <?php foreach ($rooms as $room): ?>
+ 
+                <?php
+                if ($room["assignment_id"]) {
+                    $color = "yellow";
+                } elseif ($room["washed_today"]) {
+                    $color = "green";
+                } else {
+                    $color = "red";
+                }
+                ?>
+ 
+                <div class="room-item <?= $color ?>">
+ 
+                    <div class="room-summary">
+                        <span>Rom <?= h($room["room_id"]) ?></span>
                         <span>
-                            Seng <?= htmlspecialchars($bed["bed_id"]) ?>
+                            <?php if ($room["assignment_id"]): ?>
+                                <?= h($statusText[$room["assignment_status"]] ?? $room["assignment_status"]) ?>
+                            <?php elseif ($room["washed_today"]): ?>
+                                Vasket i dag
+                            <?php else: ?>
+                                Ikke tildelt
+                            <?php endif; ?>
                         </span>
-
-                        <span>
-                            <?= $bed["days_since_wash"] ?> dager
-                        </span>
-
                     </div>
-
-                    <!-- Washing status -->
+ 
                     <p>
-                        <?= htmlspecialchars($bed["status_text"]) ?>
+                        <?php if ($room["assignment_id"]): ?>
+                            Tildelt: <?= h($room["first_name"] . " " . $room["last_name"]) ?>
+                        <?php else: ?>
+                            Venter på tildeling
+                        <?php endif; ?>
                     </p>
-
-                    <!-- Extra details, hidden until clicked -->
-                    <div class="bed-details" hidden>
-
-                        <p>
-                            <strong>Seng ID:</strong>
-                            <?= htmlspecialchars($bed["bed_id"]) ?>
-                        </p>
-
-                        <p>
-                            <strong>Registrert:</strong>
-                            <?= htmlspecialchars($bed["created_at"]) ?>
-                        </p>
-
+ 
+                    <details>
+                        <summary>Mer info</summary>
                         <p>
                             <strong>Sist vasket:</strong>
-                            <?= htmlspecialchars($bed["last_washed_at"]) ?>
+                            <?= $room["last_washed_at"] ? h($room["last_washed_at"]) : "Aldri" ?>
                         </p>
-
-                        <p>
-                            <strong>Dager siden vask:</strong>
-                            <?= $bed["days_since_wash"] ?>
-                        </p>
-
-                        <p>
-                            <strong>Status:</strong>
-                            <?= htmlspecialchars($bed["status_text"]) ?>
-                        </p>
-
-                    </div>
-
+                        <?php if ($room["assignment_id"]): ?>
+                            <p>
+                                <strong>Tildelt tidspunkt:</strong>
+                                <?= h($room["assigned_at"]) ?>
+                            </p>
+                        <?php endif; ?>
+                    </details>
+ 
                 </div>
-
+ 
             <?php endforeach; ?>
-
+ 
         </div>
-
+ 
     <?php endif; ?>
-
+ 
 </main>
-
-<!-- Load the compiled JavaScript file -->
-<script type="module" src="script.js?v=11"></script>
-
+ 
 </body>
 </html>
+ 
