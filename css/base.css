@@ -1,0 +1,55 @@
+
+/* ==========================================
+   GENERAL STYLING
+========================================== */
+:root {
+    --button-background: #176b87;
+    --button-color: #173b57;
+    --safe-color: #16a34a;
+    --warning-color: #facc15;
+    --danger-color: #dc2626;
+    --null-color: #171717;
+}
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 24px;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #24313d;
+    background: #f2f5f7;
+}
+
+.container {
+    width: 100%;
+    max-width: 760px;
+    margin: 40px auto;
+}
+
+h1 {
+    margin-bottom: 8px;
+    color: var(--button-background);
+    text-align: center;
+}
+
+h2 {
+    margin-top: 0;
+    color: var(--button-color);
+}
+
+.intro {
+    margin-bottom: 28px;
+    color: #52616d;
+    text-align: center;
+}
+
+a {
+    color: var(--button-background);
+}
+
+/* Hide elements when requested by HTML or JavaScript */
+[hidden] {
+    display: none !important;
+}

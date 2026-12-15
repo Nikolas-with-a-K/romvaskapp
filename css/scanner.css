@@ -1,0 +1,17 @@
+
+/* ==========================================
+   QR SCANNER AND BED INFORMATION
+========================================== */
+
+.qr-reader {
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto 16px;
+}
+
+#bed-result {
+    margin: 18px 0;
+    padding: 16px;
+    border-radius: 8px;
+    background: #eef6f8;
+}

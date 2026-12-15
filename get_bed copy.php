@@ -1,7 +1,8 @@
 
 <?php
 // ============================================================
-// SENGEVASK APP - REGISTER NEW BED
+// SENGEVASK APP - GET BED
+// Search for a bed and its washing status
 // ============================================================
 
 header("Content-Type: application/json; charset=UTF-8");
@@ -9,11 +10,10 @@ header("Content-Type: application/json; charset=UTF-8");
 try {
 
     // --------------------------------------------------------
-    // Connect to database
-    // --------------------------------------------------------
+// Connect to database
+// --------------------------------------------------------
 
-     require_once "config.php";
-
+require_once "config.php";
 
     // --------------------------------------------------------
     // Get bed ID from JavaScript
@@ -41,53 +41,48 @@ try {
 
 
     // --------------------------------------------------------
-    // Register new bed
-    // last_washed_at automatically gets the current date
+    // Search for registered bed
     // --------------------------------------------------------
 
     $stmt = $pdo->prepare("
-        INSERT INTO beds (bed_id, last_washed_at)
-        VALUES (?, CURRENT_TIMESTAMP)
+        SELECT bed_id, created_at, last_washed_at
+        FROM beds
+        WHERE bed_id = ?
     ");
 
     $stmt->execute([$bedId]);
 
+    $bed = $stmt->fetch(PDO::FETCH_ASSOC);
+
 
     // --------------------------------------------------------
-    // Return success response
+    // Return bed information
     // --------------------------------------------------------
 
-    echo json_encode([
-        "success" => true,
-        "message" => "Sengen er registrert!",
-        "bed" => [
-            "bed_id" => $bedId,
-            "last_washed_at" => date("Y-m-d H:i:s")
-        ]
-    ]);
-
-} catch (PDOException $error) {
-
-    // --------------------------------------------------------
-    // Handle duplicate bed IDs
-    // --------------------------------------------------------
-
-    if ($error->getCode() === "23000") {
-
-        http_response_code(409);
+    if ($bed) {
 
         echo json_encode([
-            "success" => false,
-            "message" => "Denne sengen er allerede registrert."
+            "success" => true,
+            "exists" => true,
+            "bed" => $bed
         ]);
 
     } else {
 
-        http_response_code(500);
-
         echo json_encode([
-            "success" => false,
-            "message" => "Kunne ikke registrere sengen."
+            "success" => true,
+            "exists" => false,
+            "message" => "Sengen finnes ikke i databasen."
         ]);
     }
+
+} catch (PDOException $error) {
+
+    // Return an error if the database operation fails
+    http_response_code(500);
+
+    echo json_encode([
+        "success" => false,
+        "message" => "Databasefeil."
+    ]);
 }

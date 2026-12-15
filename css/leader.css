@@ -1,0 +1,59 @@
+
+/* ==========================================
+   LEADER PAGE - BED LIST
+========================================== */
+
+/* Container holding all registered beds */
+.bed-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+/* General appearance of each bed */
+.bed-item {
+    padding: 15px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+/* Red: 15 days or more */
+.bed-item.red {
+    background-color: #fee2e2;
+    border-color: var(--danger-color);
+}
+
+/* Yellow: 12–14 days */
+.bed-item.yellow {
+    background-color: #fef3c7;
+    border-color: var(--warning-color);
+}
+
+/* Green: fewer than 12 days */
+.bed-item.green {
+    background-color: #dcfce7;
+    border-color: var(--safe-color);
+}
+
+/* Slightly darken the bed when hovering */
+.bed-item:hover {
+    filter: brightness(0.96);
+}
+
+/* Bed ID and days appear on the same row */
+.bed-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-weight: bold;
+}
+
+/* Extra bed details */
+.bed-details {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #999;
+}

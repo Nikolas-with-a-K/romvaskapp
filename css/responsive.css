@@ -1,0 +1,28 @@
+
+/* ==========================================
+   MOBILE LAYOUT
+========================================== */
+
+@media (max-width: 520px) {
+    body {
+        padding: 14px;
+    }
+
+    .container {
+        margin: 18px auto;
+    }
+
+    .role-buttons,
+    .button-row {
+        flex-direction: column;
+    }
+
+    .role-buttons button,
+    .button-row button {
+        width: 100%;
+    }
+
+    .panel {
+        padding: 18px;
+    }
+}

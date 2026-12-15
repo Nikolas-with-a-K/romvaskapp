@@ -1,0 +1,33 @@
+
+/* ==========================================
+   WASHING STATUS
+========================================== */
+
+.wash-status {
+    margin-top: 15px;
+    padding: 15px;
+    border-radius: 8px;
+    font-weight: bold;
+    color: white;
+}
+
+/* Green: Simple wash */
+.wash-status.green {
+    background-color: var(--safe-color);
+}
+
+/* Yellow: Needs thorough wash soon */
+.wash-status.orange {
+    background-color: var(--warning-color);
+    color: black;
+}
+
+/* Red: Thorough wash overdue */
+.wash-status.red {
+    background-color: var(--danger-color);
+}
+
+/* Black: Bed not registered */
+.wash-status.black {
+    background-color: var(--null-color);
+}
